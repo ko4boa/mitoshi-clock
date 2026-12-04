@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="みとおし時計">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#141a1f">
+<title>みとおし時計</title>
+<style>
+:root{--bg:#141a1f;--panel:#1d252c;--line:#33404a;--text:#e8eef2;--muted:#8a99a6;--off:#2c353e;--accent:#8ee04f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{display:flex;flex-direction:column;min-height:100dvh}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+header .title{font-weight:700;letter-spacing:.08em;color:var(--muted);font-size:14px;margin-right:auto}
+button{font:inherit;font-size:15px;color:var(--text);background:#26313a;border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button{white-space:nowrap}
+button:active{transform:scale(.97)}
+@media (max-width:520px){header .title{display:none}header{justify-content:flex-end}header button{font-size:13px;padding:7px 10px}}
+button.primary{background:var(--accent);color:#10220a;border-color:transparent;font-weight:700}
+button.sel{outline:2px solid var(--accent);outline-offset:1px}
+
+main{flex:1;display:grid;justify-items:center;align-content:center;gap:6px;padding:0 12px 18px;
+  grid-template-areas:"label" "clock" "digital" "sub" "bar"}
+#label{grid-area:label;font-size:clamp(22px,4.6vmin,46px);font-weight:700;min-height:1.3em;text-align:center}
+#clock{grid-area:clock;width:min(92vw,calc(100dvh - 300px));min-width:220px;height:auto;display:block}
+#digital{grid-area:digital;font-size:clamp(52px,12vmin,130px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+#sub{grid-area:sub;font-size:clamp(17px,3.2vmin,30px);color:var(--muted);min-height:1.4em;text-align:center}
+#sub b{color:var(--text)}
+#quickBar{grid-area:bar;display:none;gap:8px;margin-top:6px}
+#quickBar.show{display:flex}
+@media (min-aspect-ratio:5/4){
+  main{grid-template-columns:auto minmax(260px,auto);column-gap:5vw;
+    grid-template-areas:"clock label" "clock digital" "clock sub" "clock bar";align-items:center}
+  #clock{width:min(56vw,calc(100dvh - 90px))}
+}
+
+.led{fill:var(--off);transition:fill .4s,opacity .4s}
+.face{fill:#1a2228;stroke:#0e1317;stroke-width:3}
+.tick{stroke:#6d7c88;stroke-width:1.5}
+.tick.major{stroke:#c9d3da;stroke-width:3}
+.num{fill:#e8eef2;font-size:27px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+.hand{stroke-linecap:round}
+
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:0;width:min(760px,96vw);max-height:92dvh}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+.dlg{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.dlg h2{margin:0;font-size:19px}
+.dlg p.note{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+legend{color:var(--muted);font-size:13px;padding:0 6px}
+label.chk{display:flex;align-items:center;gap:6px;font-size:15px}
+input,select{font:inherit;font-size:15px;background:#141a1f;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--accent)}
+#rows{display:flex;flex-direction:column;gap:8px;width:100%}
+.srow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px;background:#182027}
+.srow.err{border-color:#ff6b6b}
+.srow .no{width:24px;height:24px;border-radius:50%;background:#26313a;display:grid;place-items:center;font-size:13px}
+.srow .lbl{flex:1;min-width:120px}
+.swatch{width:16px;height:16px;border-radius:4px;display:inline-block}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.btns .left{margin-right:auto;display:flex;gap:8px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px;width:100%}
+.presets button{padding:14px 0;font-size:18px;font-weight:700}
+#errMsg{color:#ff8a8a;font-size:14px;min-height:1em}
+
+#done{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  background:rgba(10,14,17,.92);z-index:50;cursor:pointer}
+#done.show{display:flex;animation:pop .4s ease}
+#done .big{font-size:clamp(80px,22vmin,220px);font-weight:800;color:var(--accent)}
+#done .what{font-size:clamp(22px,5vmin,48px);font-weight:700}
+#done .hint{color:var(--muted);font-size:15px}
+@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+#audioHint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;background:#2a3540;border:1px solid var(--line);
+  border-radius:999px;padding:8px 16px;font-size:14px;color:var(--text);display:none;z-index:40}
+#audioHint.show{display:block}
+</style>
+</head>
+<body>
+<header>
+  <span class="title">みとおし時計</span>
+  <button id="btnQuick">クイックタイマー</button>
+  <button id="btnSettings">予定設定</button>
+  <button id="btnFull" title="全画面">全画面</button>
+</header>
+
+<main>
+  <div id="label"></div>
+  <svg id="clock" viewBox="0 0 400 400" aria-label="アナログ時計"></svg>
+  <div id="digital">--:--</div>
+  <div id="sub"></div>
+  <div id="quickBar">
+    <button id="btnPause">一時停止</button>
+    <button id="btnStop">停止</button>
+  </div>
+</main>
+
+<div id="done"><div class="what" id="doneWhat"></div><div class="big">おわり</div><div class="hint">タップでとじる</div></div>
+<div id="audioHint">画面を一度タップすると、終了音が鳴るようになります</div>
+
+<!-- 予定設定 -->
+<dialog id="dlgSettings">
+  <div class="dlg">
+    <h2>予定の設定</h2>
+    <p class="note">開始〜終了の時間を登録すると、その間の残り時間が時計のまわりのランプで表示されます（ランプ1個＝1分、最大60分）。予定が終わると、次の予定に自動で切り替わります。予定は毎日くり返します。</p>
+    <div id="rows"></div>
+    <div class="btns" style="justify-content:flex-start">
+      <button id="btnAdd">＋ 予定を追加</button>
+      <button id="btnClear">すべて消す</button>
+    </div>
+    <fieldset>
+      <legend>時計の針</legend>
+      <label class="chk"><input type="checkbox" id="hHour">時針</label>
+      <label class="chk"><input type="checkbox" id="hMin">分針</label>
+      <label class="chk"><input type="checkbox" id="hSec">秒針</label>
+    </fieldset>
+    <fieldset>
+      <legend>終わったとき</legend>
+      <label class="chk">音量
+        <select id="vol"><option value="low">小</option><option value="mid">中</option><option value="high">大</option></select>
+      </label>
+      <label class="chk"><input type="checkbox" id="overlay">「おわり」を大きく表示する</label>
+    </fieldset>
+    <div id="errMsg"></div>
+    <p class="note" style="text-align:right">みとおし時計 v1.0 ／ 設定はこの端末の中だけに保存され、外部には送信されません</p>
+    <div class="btns">
+      <span class="left">
+        <button id="btnExport">ファイルに保存</button>
+        <button id="btnImport">読み込み</button>
+        <input type="file" id="fileImport" accept="application/json,.json" hidden>
+      </span>
+      <button id="btnCloseSettings">閉じる</button>
+      <button id="btnApply" class="primary">適用</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- クイックタイマー -->
+<dialog id="dlgQuick">
+  <div class="dlg">
+    <h2>クイックタイマー</h2>
+    <div class="presets" id="presets"></div>
+    <fieldset>
+      <legend>時間</legend>
+      <label class="chk"><input type="number" id="qMin" min="1" max="180" step="1" style="width:90px">分</label>
+    </fieldset>
+    <fieldset>
+      <legend>ランプの表示</legend>
+      <label class="chk"><input type="radio" name="qMode" value="relative">相対表示（一周＝設定した時間）</label>
+      <label class="chk"><input type="radio" name="qMode" value="absolute">絶対表示（ランプ1個＝1分、スタート時刻から）</label>
+    </fieldset>
+    <fieldset>
+      <legend>終了音</legend>
+      <select id="qSound"></select>
+      <button id="qTry">♪ 試聴</button>
+    </fieldset>
+    <div class="btns">
+      <button id="btnCloseQuick">閉じる</button>
+      <button id="btnQuickStart" class="primary">スタート</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- 定数 ---------- */
+const COLORS = {
+  green:{name:'緑',hex:'#8ee04f'}, yellow:{name:'黄',hex:'#ffd23f'}, blue:{name:'水色',hex:'#4fc3f7'},
+  red:{name:'赤',hex:'#ff6b6b'}, purple:{name:'紫',hex:'#c792ea'}, orange:{name:'橙',hex:'#ffa94d'}
+};
+const SOUNDS = {off:'オフ', chime:'チャイム', bell:'ベル', beep:'ピピピ'};
+const VOL = {low:.08, mid:.22, high:.5};
+const KEY_STATE = 'mitoshi-clock-v1';
+const KEY_QUICK = 'mitoshi-clock-quick-v1';
+const PRESETS = [1,3,5,10,15,20,30,45,60];
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const pad = n => String(n).padStart(2,'0');
+const toMin = t => { const [h,m] = String(t).split(':').map(Number); return h*60 + m; };
+const fromMin = x => `${pad(Math.floor(x/60)%24)}:${pad(Math.round(x)%60)}`;
+const clone = o => JSON.parse(JSON.stringify(o));
+
+const DEFAULT = {
+  schedules: [],
+  hands: {hour:true, minute:true, second:false},
+  volume: 'mid',
+  overlay: true,
+  quickMode: 'relative',
+  quickSound: 'chime',
+  quickMin: 5
+};
+
+/* ---------- 保存・読み込み ---------- */
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+function normalize(raw){
+  const s = Object.assign(clone(DEFAULT), raw || {});
+  s.hands = Object.assign({}, DEFAULT.hands, (raw && raw.hands) || {});
+  s.schedules = (Array.isArray(s.schedules) ? s.schedules : [])
+    .filter(x => x && /^\d{1,2}:\d{2}$/.test(x.start) && /^\d{1,2}:\d{2}$/.test(x.end))
+    .map(x => ({
+      id: x.id || uid(), start: x.start, end: x.end,
+      color: COLORS[x.color] ? x.color : 'green',
+      label: String(x.label || ''), sound: SOUNDS[x.sound] ? x.sound : 'chime'
+    }))
+    .sort((a,b) => toMin(a.start) - toMin(b.start));
+  if (!VOL[s.volume]) s.volume = 'mid';
+  if (!['relative','absolute'].includes(s.quickMode)) s.quickMode = 'relative';
+  if (!SOUNDS[s.quickSound]) s.quickSound = 'chime';
+  return s;
+}
+let state;
+try { state = normalize(JSON.parse(store.get(KEY_STATE))); } catch(e){ state = normalize(null); }
+const saveState = () => store.set(KEY_STATE, JSON.stringify(state));
+
+let quick = null; // {durationMs, endAt, paused, remainMs, mode, sound}
+try { quick = JSON.parse(store.get(KEY_QUICK)); } catch(e){ quick = null; }
+const saveQuick = () => quick ? store.set(KEY_QUICK, JSON.stringify(quick)) : store.del(KEY_QUICK);
+
+/* ---------- 時計の描画（SVG） ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('clock');
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+const C = 200;
+function polar(r, deg){ const a = (deg-90)*Math.PI/180; return [C + r*Math.cos(a), C + r*Math.sin(a)]; }
+function wedge(r1, r2, d1, d2){
+  const [x1,y1]=polar(r2,d1),[x2,y2]=polar(r2,d2),[x3,y3]=polar(r1,d2),[x4,y4]=polar(r1,d1);
+  return `M${x1} ${y1}A${r2} ${r2} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${r1} ${r1} 0 0 0 ${x4} ${y4}Z`;
+}
+el('circle',{cx:C,cy:C,r:197,fill:'#11171b'});
+const leds = [];
+for (let i=0;i<60;i++) leds.push(el('path',{d:wedge(168,194,i*6+0.9,(i+1)*6-0.9),class:'led'}));
+el('circle',{cx:C,cy:C,r:162,class:'face'});
+for (let i=0;i<60;i++){
+  const major = i%5===0;
+  const [x1,y1]=polar(major?143:149,i*6),[x2,y2]=polar(156,i*6);
+  el('line',{x1,y1,x2,y2,class:'tick'+(major?' major':'')});
+}
+for (let n=1;n<=12;n++){ const [x,y]=polar(121,n*30); const t=el('text',{x,y,class:'num'}); t.textContent=n; }
+const hourHand = el('line',{x1:C,y1:C+14,x2:C,y2:C-82,stroke:'#f4f7f9','stroke-width':10,class:'hand'});
+const minHand  = el('line',{x1:C,y1:C+18,x2:C,y2:C-128,stroke:'#f4f7f9','stroke-width':6,class:'hand'});
+const secHand  = el('line',{x1:C,y1:C+24,x2:C,y2:C-140,stroke:'#ffa94d','stroke-width':2,class:'hand'});
+el('circle',{cx:C,cy:C,r:7,fill:'#ffa94d'});
+
+function applyHands(){
+  hourHand.style.display = state.hands.hour ? '' : 'none';
+  minHand.style.display  = state.hands.minute ? '' : 'none';
+  secHand.style.display  = state.hands.second ? '' : 'none';
+}
+
+/* ---------- 音 ---------- */
+let actx = null;
+function ensureAudio(){
+  try{
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+  }catch(e){}
+}
+function tone(freq, t0, dur, vol, type){
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type || 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function playSound(kind){
+  if (!kind || kind === 'off') return;
+  ensureAudio(); if (!actx) return;
+  const v = VOL[state.volume] || .22, t = actx.currentTime + 0.05;
+  if (kind === 'chime'){
+    [[659,0],[523,.55],[587,1.1],[392,1.65],[392,2.6],[587,3.15],[659,3.7],[523,4.25]]
+      .forEach(([f,d]) => { tone(f,t+d,1.4,v); tone(f*2,t+d,.6,v*.15); });
+  } else if (kind === 'bell'){
+    for (let i=0;i<3;i++){ tone(880,t+i*.9,1.6,v); tone(1760,t+i*.9,.8,v*.3); tone(2640,t+i*.9,.4,v*.1); }
+  } else if (kind === 'beep'){
+    for (let r=0;r<3;r++) for (let i=0;i<3;i++) tone(1046,t+r*1+i*.18,.12,v*.6,'square');
+  }
+}
+const audioHint = document.getElementById('audioHint');
+function updateAudioHint(){
+  const needs = state.schedules.some(s => s.sound !== 'off') || (quick && quick.sound !== 'off');
+  audioHint.classList.toggle('show', needs && (!actx || actx.state !== 'running'));
+}
+
+/* ---------- 画面を消さない ---------- */
+let wakeLock = null;
+async function requestWake(){
+  try{
+    if ('wakeLock' in navigator && !wakeLock){
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
+document.addEventListener('pointerdown', () => { ensureAudio(); requestWake(); setTimeout(updateAudioHint, 200); }, {passive:true});
+
+/* ---------- 「おわり」表示 ---------- */
+const done = document.getElementById('done');
+let doneTimer = null;
+function showDone(what){
+  if (!state.overlay) return;
+  document.getElementById('doneWhat').textContent = what || '';
+  done.classList.add('show');
+  clearTimeout(doneTimer);
+  doneTimer = setTimeout(() => done.classList.remove('show'), 10000);
+}
+done.addEventListener('click', () => done.classList.remove('show'));
+
+/* ---------- 表示の計算 ---------- */
+function markRange(arr, a, b, color, dim){
+  b = Math.min(b, a + 60);
+  const k0 = Math.floor(a), k1 = Math.ceil(b) - 1;
+  for (let k=k0;k<=k1;k++) arr[((k%60)+60)%60] = {color, dim};
+}
+function fmtRemainMin(minFloat){
+  if (minFloat < 1) return `<b>${Math.max(1,Math.ceil(minFloat*60))}秒</b>`;
+  return `<b>${Math.ceil(minFloat - 1e-9)}分</b>`;
+}
+
+let lastCurrentId = null;
+function computeView(now){
+  const nowMin = now.getHours()*60 + now.getMinutes() + now.getSeconds()/60 + now.getMilliseconds()/60000;
+  const lit = new Array(60).fill(null);
+  const v = {label:'', sub:'', lit};
+
+  // クイックタイマー
+  if (quick){
+    const remainMs = quick.paused ? quick.remainMs : quick.endAt - now.getTime();
+    if (!quick.paused && remainMs <= 0){
+      const snd = quick.sound;
+      quick = null; saveQuick(); updateQuickBar();
+      playSound(snd); showDone('クイックタイマー');
+    } else {
+      const col = COLORS.green.hex;
+      v.label = 'クイックタイマー';
+      v.sub = `あと ${fmtRemainMin(remainMs/60000)}` + (quick.paused ? '（一時停止中）' : '');
+      if (quick.mode === 'relative'){
+        const count = Math.ceil(60 * remainMs / quick.durationMs - 1e-9);
+        for (let i=0;i<Math.min(60,count);i++) lit[i] = {color:col, dim:quick.paused};
+      } else {
+        markRange(lit, nowMin, nowMin + remainMs/60000, col, quick.paused);
+      }
+      return v;
+    }
+  }
+
+  // 予定
+  const list = state.schedules;
+  const current = list.find(s => toMin(s.start) <= nowMin && nowMin < toMin(s.end));
+
+  // 終了の検出（直前まで進行中だった予定が、終了時刻を過ぎた直後）
+  if (lastCurrentId && (!current || current.id !== lastCurrentId)){
+    const prev = list.find(s => s.id === lastCurrentId);
+    if (prev && nowMin >= toMin(prev.end) && nowMin < toMin(prev.end) + 1){
+      playSound(prev.sound); showDone(prev.label);
+    }
+  }
+  lastCurrentId = current ? current.id : null;
+
+  if (current){
+    const end = toMin(current.end);
+    v.label = current.label || `${current.start}〜${current.end}`;
+    v.sub = `あと ${fmtRemainMin(end - nowMin)}（${current.end} まで）`;
+    markRange(lit, nowMin, end, COLORS[current.color].hex, false);
+    return v;
+  }
+  const next = list.find(s => toMin(s.start) > nowMin);
+  if (next){
+    const st = toMin(next.start);
+    v.label = `つぎは「${next.label || next.start + '〜'}」`;
+    v.sub = `<b>${next.start}</b> から ${next.end} まで`;
+    if (st - nowMin < 60) markRange(lit, st, Math.min(toMin(next.end), Math.floor(nowMin) + 60), COLORS[next.color].hex, true);
+    return v;
+  }
+  v.sub = list.length ? 'きょうの予定は おわりました' : '右上の［予定設定］から予定を登録できます';
+  return v;
+}
+
+/* ---------- 毎フレームの更新 ---------- */
+const $label = document.getElementById('label'), $digital = document.getElementById('digital'), $sub = document.getElementById('sub');
+let prevLabel = null, prevSub = null;
+function render(){
+  const now = new Date();
+  const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+  hourHand.setAttribute('transform', `rotate(${(h%12)*30 + m*0.5 + s/120} ${C} ${C})`);
+  minHand.setAttribute('transform', `rotate(${m*6 + s*0.1} ${C} ${C})`);
+  secHand.setAttribute('transform', `rotate(${s*6} ${C} ${C})`);
+  $digital.textContent = `${pad(h)}:${pad(m)}`;
+
+  const v = computeView(now);
+  for (let i=0;i<60;i++){
+    const L = v.lit[i];
+    leds[i].style.fill = L ? L.color : '';
+    leds[i].style.opacity = L && L.dim ? .35 : 1;
+  }
+  if (v.label !== prevLabel){ $label.textContent = v.label; prevLabel = v.label; }
+  if (v.sub !== prevSub){ $sub.innerHTML = v.sub; prevSub = v.sub; }
+}
+
+/* ---------- クイックタイマー操作 ---------- */
+const quickBar = document.getElementById('quickBar'), btnPause = document.getElementById('btnPause');
+function updateQuickBar(){
+  quickBar.classList.toggle('show', !!quick);
+  if (quick) btnPause.textContent = quick.paused ? '再開' : '一時停止';
+}
+btnPause.addEventListener('click', () => {
+  if (!quick) return;
+  if (quick.paused){ quick.endAt = Date.now() + quick.remainMs; quick.paused = false; }
+  else { quick.remainMs = quick.endAt - Date.now(); quick.paused = true; }
+  saveQuick(); updateQuickBar(); render();
+});
+document.getElementById('btnStop').addEventListener('click', () => {
+  quick = null; saveQuick(); updateQuickBar(); render();
+});
+
+const dlgQuick = document.getElementById('dlgQuick');
+const qMin = document.getElementById('qMin'), qSound = document.getElementById('qSound'), presetsBox = document.getElementById('presets');
+for (const k in SOUNDS){ const o=document.createElement('option'); o.value=k; o.textContent=SOUNDS[k]; qSound.appendChild(o); }
+PRESETS.forEach(p => {
+  const b = document.createElement('button'); b.textContent = p + '分'; b.dataset.min = p;
+  b.addEventListener('click', () => { qMin.value = p; markPreset(); });
+  presetsBox.appendChild(b);
+});
+function markPreset(){ presetsBox.querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.min === +qMin.value)); }
+qMin.addEventListener('input', markPreset);
+document.getElementById('btnQuick').addEventListener('click', () => {
+  qMin.value = state.quickMin;
+  qSound.value = state.quickSound;
+  dlgQuick.querySelectorAll('input[name=qMode]').forEach(r => r.checked = r.value === state.quickMode);
+  markPreset();
+  dlgQuick.showModal();
+});
+document.getElementById('qTry').addEventListener('click', () => playSound(qSound.value));
+document.getElementById('btnCloseQuick').addEventListener('click', () => dlgQuick.close());
+document.getElementById('btnQuickStart').addEventListener('click', () => {
+  const mins = Math.max(1, Math.min(180, Math.round(+qMin.value || 0)));
+  const mode = (dlgQuick.querySelector('input[name=qMode]:checked') || {}).value || 'relative';
+  state.quickMin = mins; state.quickMode = mode; state.quickSound = qSound.value; saveState();
+  quick = {durationMs: mins*60000, endAt: Date.now() + mins*60000, paused:false, remainMs:0, mode, sound: qSound.value};
+  saveQuick(); updateQuickBar(); dlgQuick.close(); ensureAudio(); updateAudioHint(); render();
+});
+
+/* ---------- 予定設定 ---------- */
+const dlgSettings = document.getElementById('dlgSettings'), rowsBox = document.getElementById('rows'), errMsg = document.getElementById('errMsg');
+let draft = null;
+
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for (const k in (props||{})){
+    if (k === 'on') for (const ev in props.on) e.addEventListener(ev, props.on[ev]);
+    else if (k in e) e[k] = props[k]; else e.setAttribute(k, props[k]);
+  }
+  kids.flat().forEach(c => e.append(c));
+  return e;
+}
+function options(map, sel){
+  return Object.keys(map).map(k => h('option', {value:k, selected:k===sel}, typeof map[k] === 'string' ? map[k] : map[k].name));
+}
+function renderRows(){
+  rowsBox.innerHTML = '';
+  if (!draft.schedules.length) rowsBox.append(h('p',{className:'note'},'まだ予定がありません。［＋ 予定を追加］で登録してください。'));
+  draft.schedules.forEach((s, i) => {
+    const sw = h('span',{className:'swatch'}); sw.style.background = COLORS[s.color].hex;
+    const row = h('div',{className:'srow'},
+      h('span',{className:'no'}, String(i+1)),
+      h('input',{type:'time', value:s.start, step:60, on:{change:e => { s.start = e.target.value; validate(); }}}),
+      '〜',
+      h('input',{type:'time', value:s.end, step:60, on:{change:e => { s.end = e.target.value; validate(); }}}),
+      sw,
+      h('select',{on:{change:e => { s.color = e.target.value; sw.style.background = COLORS[s.color].hex; }}}, options(COLORS, s.color)),
+      h('input',{type:'text', className:'lbl', placeholder:'ラベル（例：そうじ）', value:s.label, on:{input:e => { s.label = e.target.value; }}}),
+      h('select',{title:'終了音', on:{change:e => { s.sound = e.target.value; }}}, options(SOUNDS, s.sound)),
+      h('button',{title:'試聴', on:{click:() => playSound(s.sound)}}, '♪'),
+      h('button',{title:'削除', on:{click:() => { draft.schedules.splice(i,1); renderRows(); validate(); }}}, '×')
+    );
+    row.dataset.id = s.id;
+    rowsBox.append(row);
+  });
+}
+function validate(){
+  let msg = '';
+  const list = draft.schedules;
+  rowsBox.querySelectorAll('.srow').forEach(r => r.classList.remove('err'));
+  list.forEach((s, i) => {
+    const bad = !s.start || !s.end || toMin(s.end) <= toMin(s.start);
+    if (bad){ msg = msg || `${i+1}番目：終了は開始より後にしてください`; rowsBox.querySelector(`[data-id="${s.id}"]`)?.classList.add('err'); }
+  });
+  if (!msg){
+    const sorted = list.slice().sort((a,b) => toMin(a.start) - toMin(b.start));
+    for (let i=1;i<sorted.length;i++) if (toMin(sorted[i].start) < toMin(sorted[i-1].end)){
+      msg = `「${sorted[i-1].label || sorted[i-1].start}」と「${sorted[i].label || sorted[i].start}」の時間が重なっています`;
+      break;
+    }
+  }
+  errMsg.textContent = msg;
+  return !msg;
+}
+function fillForm(){
+  document.getElementById('hHour').checked = draft.hands.hour;
+  document.getElementById('hMin').checked = draft.hands.minute;
+  document.getElementById('hSec').checked = draft.hands.second;
+  document.getElementById('vol').value = draft.volume;
+  document.getElementById('overlay').checked = draft.overlay;
+  renderRows(); validate();
+}
+document.getElementById('btnSettings').addEventListener('click', () => { draft = clone(state); fillForm(); dlgSettings.showModal(); });
+document.getElementById('btnCloseSettings').addEventListener('click', () => dlgSettings.close());
+document.getElementById('btnAdd').addEventListener('click', () => {
+  const last = draft.schedules.slice().sort((a,b)=>toMin(a.end)-toMin(b.end)).pop();
+  const now = new Date();
+  let st = last ? toMin(last.end) : Math.ceil((now.getHours()*60 + now.getMinutes() + 1)/5)*5;
+  st = Math.min(st, 23*60 + 40);
+  const keys = Object.keys(COLORS);
+  draft.schedules.push({id:uid(), start:fromMin(st), end:fromMin(Math.min(st+15, 23*60+59)),
+    color: keys[draft.schedules.length % keys.length], label:`予定${draft.schedules.length+1}`, sound:'chime'});
+  renderRows(); validate();
+});
+document.getElementById('btnClear').addEventListener('click', () => {
+  if (!draft.schedules.length || confirm('予定をすべて消しますか？（［適用］を押すまでは元に戻せます）')){ draft.schedules = []; renderRows(); validate(); }
+});
+document.getElementById('btnApply').addEventListener('click', () => {
+  if (!validate()) return;
+  draft.hands = {hour:document.getElementById('hHour').checked, minute:document.getElementById('hMin').checked, second:document.getElementById('hSec').checked};
+  draft.volume = document.getElementById('vol').value;
+  draft.overlay = document.getElementById('overlay').checked;
+  state = normalize(draft); saveState(); applyHands();
+  lastCurrentId = null; // 設定変更直後に終了音が誤って鳴らないように
+  dlgSettings.close(); updateAudioHint(); render();
+});
+document.getElementById('vol').addEventListener('change', e => { const keep = state.volume; state.volume = e.target.value; playSound('beep'); state.volume = keep; });
+document.getElementById('btnExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(normalize(draft), null, 2)], {type:'application/json'});
+  const a = h('a', {href:URL.createObjectURL(blob), download:'みとおし時計_設定.json'});
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+const fileImport = document.getElementById('fileImport');
+document.getElementById('btnImport').addEventListener('click', () => fileImport.click());
+fileImport.addEventListener('change', async () => {
+  const f = fileImport.files[0]; if (!f) return;
+  try { draft = normalize(JSON.parse(await f.text())); fillForm(); errMsg.textContent = errMsg.textContent || '読み込みました。［適用］で反映されます。'; }
+  catch(e){ errMsg.textContent = '読み込めませんでした（設定ファイルではないようです）'; }
+  fileImport.value = '';
+});
+
+/* ---------- 全画面 ---------- */
+const btnFull = document.getElementById('btnFull');
+const fsEl = document.documentElement;
+const canFs = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+if (!canFs || standalone) btnFull.style.display = 'none';
+btnFull.addEventListener('click', () => {
+  const isFs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (isFs) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else canFs.call(fsEl);
+});
+
+/* ---------- 開始 ---------- */
+applyHands(); updateQuickBar(); updateAudioHint(); render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+setInterval(render, 250);
+})();
+</script>
+</body>
+</html>

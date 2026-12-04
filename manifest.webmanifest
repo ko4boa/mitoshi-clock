@@ -1,0 +1,16 @@
+{
+  "name": "みとおし時計",
+  "short_name": "みとおし時計",
+  "description": "予定の残り時間をランプで見せる時計とタイマー",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#141a1f",
+  "theme_color": "#141a1f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
