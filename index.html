@@ -130,7 +130,7 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(-
       <label class="chk"><input type="checkbox" id="overlay">「おわり」を大きく表示する</label>
     </fieldset>
     <div id="errMsg"></div>
-    <p class="note" style="text-align:right">みとおし時計 v1.0 ／ 設定はこの端末の中だけに保存され、外部には送信されません</p>
+    <p class="note" style="text-align:right">みとおし時計 v1.1 ／ 設定はこの端末の中だけに保存され、外部には送信されません</p>
     <div class="btns">
       <span class="left">
         <button id="btnExport">ファイルに保存</button>
@@ -357,7 +357,7 @@ function computeView(now){
       v.sub = `あと ${fmtRemainMin(remainMs/60000)}` + (quick.paused ? '（一時停止中）' : '');
       if (quick.mode === 'relative'){
         const count = Math.ceil(60 * remainMs / quick.durationMs - 1e-9);
-        for (let i=0;i<Math.min(60,count);i++) lit[i] = {color:col, dim:quick.paused};
+        for (let i=60-Math.min(60,count);i<60;i++) lit[i] = {color:col, dim:quick.paused};
       } else {
         markRange(lit, nowMin, nowMin + remainMs/60000, col, quick.paused);
       }

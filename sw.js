@@ -1,6 +1,6 @@
 // みとおし時計：一度開けばネットがなくても起動できるようにする
 // 更新を出すときは VERSION を変える
-const VERSION = 'v1.0';
+const VERSION = 'v1.1';
 const CACHE = 'mitoshi-' + VERSION;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
